@@ -29,12 +29,11 @@ for library in $libraries; do
     echo "== $library" >&2
     [ -f "$tests/$library.php" ] || { echo "missing parity corpus $tests/$library.php" >&2; exit 1; }
     # database-validators has no package here: utopia-php/database's tests of the classes (and of
-    # Roles and Permissions, which build them) run from vendor/. emails-validators' classes are
-    # packages/emails' validators. System's CgroupMemoryTest replaces php_uname() and
-    # file_get_contents() with functions of the class's namespace, which only PHP code calls.
+    # Roles and Permissions, which build them) run from vendor/. System's CgroupMemoryTest
+    # replaces php_uname() and file_get_contents() with functions of the class's namespace, which
+    # only PHP code calls.
     case $library in
         database-validators) suite=$(printf 'vendor/utopia-php/database/tests/unit/Validator/%sTest.php ' Key Label UID Roles Permissions) ;;
-        emails-validators) suite=packages/emails/tests/Validator ;;
         system) suite=packages/system/tests/SystemTest.php ;;
         # Router's own tests, and Route's and Http's, which register and match routes through it.
         http-router) suite=$(printf 'packages/http/tests/%sTest.php ' Router Route Http) ;;
@@ -124,17 +123,14 @@ _APP_EXTENSION_LIBRARIES=database-validators php "$gate" +'Utopia\Database\Valid
 _APP_EXTENSION_LIBRARIES=database-validators php -d utopia.libraries=database "$gate" \
     +'Utopia\Database\Id' -'Utopia\Database\Validator\Key' -'Utopia\Database\Validator\UID' > /dev/null
 _APP_EXTENSION_LIBRARIES= php "$gate" -'Utopia\Database\Validator\Key' -'Utopia\Database\Validator\Label' -'Utopia\Database\Validator\UID' > /dev/null
-# emails-validators is off unless named, apart from emails, and brings validators (the base).
+# emails-validators registers apart from emails, and brings validators (the base).
 _APP_EXTENSION_LIBRARIES= php -d utopia.libraries=emails-validators "$gate" \
     +'Utopia\Emails\Validator\Email' +'Utopia\Emails\Validator\EmailCorporate' +'Utopia\Emails\Validator\EmailDomain' \
     +'Utopia\Emails\Validator\EmailLocal' +'Utopia\Emails\Validator\EmailNotDisposable' +'Utopia\Validator\Validator' \
     +'Utopia\Validator\Text' -'Utopia\Emails\Email' -'Utopia\Domains\Domain' > /dev/null
 php -d utopia.libraries=emails-validators -r 'exit((new Utopia\Emails\Validator\Email())->isValid("a@example.com") ? 0 : 1);'
-_APP_EXTENSION_LIBRARIES=emails-validators php "$gate" +'Utopia\Emails\Validator\Email' +'Utopia\Emails\Email' > /dev/null
-_APP_EXTENSION_LIBRARIES=emails-validators php -d utopia.libraries=emails "$gate" \
+_APP_EXTENSION_LIBRARIES= php -d utopia.libraries=emails "$gate" \
     +'Utopia\Emails\Email' -'Utopia\Emails\Validator\Email' -'Utopia\Emails\Validator\EmailLocal' > /dev/null
-_APP_EXTENSION_LIBRARIES= php "$gate" -'Utopia\Emails\Validator\Email' -'Utopia\Emails\Validator\EmailCorporate' \
-    -'Utopia\Emails\Validator\EmailDomain' -'Utopia\Emails\Validator\EmailLocal' -'Utopia\Emails\Validator\EmailNotDisposable' > /dev/null
 # system is off unless named, and brings nothing.
 _APP_EXTENSION_LIBRARIES= php -d utopia.libraries=system "$gate" +'Utopia\System\System' -'Utopia\Validator\Validator' -'Utopia\DSN\DSN' > /dev/null
 _APP_EXTENSION_LIBRARIES=system php "$gate" +'Utopia\System\System' +'Utopia\DSN\DSN' > /dev/null
@@ -190,6 +186,14 @@ php "$tests/balancer.php" > "$output/balancer.jsonl"
 diff "$tests/balancer.expected.jsonl" "$output/balancer.jsonl"
 php -d opcache.enable_cli=1 "$tests/balancer.php" > "$output/balancer.opcache.jsonl"
 diff "$tests/balancer.expected.jsonl" "$output/balancer.opcache.jsonl"
+
+# The email validators likewise: their corpus (reflection, 528 strings and every byte in seven
+# positions, 20,000 random strings, coercion, subclasses) against the output pinned from the PHP classes.
+echo "== emails-validators (pinned PHP output)" >&2
+php "$tests/emails-validators.php" > "$output/emails-validators.jsonl"
+diff "$tests/emails-validators.expected.jsonl" "$output/emails-validators.jsonl"
+php -d opcache.enable_cli=1 "$tests/emails-validators.php" > "$output/emails-validators.opcache.jsonl"
+diff "$tests/emails-validators.expected.jsonl" "$output/emails-validators.opcache.jsonl"
 
 # Locale has no package to test, so its corpus is checked against the output pinned from the PHP
 # class it replaced (utopia-php/locale).

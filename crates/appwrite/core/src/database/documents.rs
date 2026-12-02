@@ -199,6 +199,13 @@ impl User {
         if self.mfa == Some(true) && (self.verified() || totp) { 2 } else { 1 }
     }
 
+    /// `TOTP::isLastFactor()`: whether the authenticator is the user's last
+    /// verified second factor while MFA is on. Removing it would leave MFA
+    /// reported as on with nothing to enforce.
+    pub fn is_last_factor(&self, authenticator: &Authenticator) -> bool {
+        self.mfa == Some(true) && authenticator.verified == Some(true) && !self.verified()
+    }
+
     /// `User::getRoles()` for a session user.
     pub fn roles(&self) -> Vec<String> {
         let mut roles = Vec::with_capacity(4 + self.memberships.len() * 3 + self.labels.len());
@@ -743,6 +750,20 @@ mod tests {
 
     fn totp(verified: bool) -> Authenticator {
         Authenticator { kind: Some("totp".to_owned()), verified: Some(verified), ..Authenticator::default() }
+    }
+
+    #[test]
+    fn is_last_factor() {
+        let mut user = User::default();
+        assert!(!user.is_last_factor(&totp(true)), "MFA off");
+        user.mfa = Some(true);
+        assert!(user.is_last_factor(&totp(true)), "the only second factor");
+        assert!(!user.is_last_factor(&totp(false)), "an unverified authenticator");
+        user.email_verification = Some(true);
+        assert!(!user.is_last_factor(&totp(true)), "a verified email");
+        user.email_verification = Some(false);
+        user.phone_verification = Some(true);
+        assert!(!user.is_last_factor(&totp(true)), "a verified phone");
     }
 
     #[test]

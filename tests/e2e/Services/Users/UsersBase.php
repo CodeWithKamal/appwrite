@@ -894,6 +894,74 @@ trait UsersBase
         $this->assertEquals(401, $response['headers']['status-code']);
     }
 
+    public function testDeleteUserLastMFAAuthenticatorIsRefusedWhileMFAIsOn(): void
+    {
+        $projectId = $this->getProject()['$id'];
+        $headers = array_merge([
+            'content-type' => 'application/json',
+            'x-appwrite-project' => $projectId,
+        ], $this->getHeaders());
+
+        // A user with MFA on whose only verified factor is TOTP: no verified email or phone
+        $user = $this->client->call(Client::METHOD_POST, '/users', $headers, [
+            'userId' => Id::unique(),
+            'email' => \uniqid() . '@appwrite.io',
+            'password' => 'password',
+        ]);
+        $this->assertEquals(201, $user['headers']['status-code']);
+        $this->assertFalse($user['body']['emailVerification']);
+        $userId = $user['body']['$id'];
+
+        $session = $this->client->call(Client::METHOD_POST, '/users/' . $userId . '/sessions', $headers);
+        $this->assertEquals(201, $session['headers']['status-code']);
+        $sessionHeaders = [
+            'content-type' => 'application/json',
+            'x-appwrite-project' => $projectId,
+            'x-appwrite-session' => $session['body']['secret'],
+        ];
+
+        $authenticator = $this->client->call(Client::METHOD_POST, '/account/mfa/authenticators/totp', $sessionHeaders);
+        $this->assertEquals(200, $authenticator['headers']['status-code']);
+
+        // Only the current time step is accepted, so skip a code about to expire
+        $totp = \OTPHP\TOTP::create($authenticator['body']['secret']);
+        if ($totp->expiresIn() <= 5) {
+            \sleep($totp->expiresIn() + 1);
+        }
+        $verification = $this->client->call(Client::METHOD_PUT, '/account/mfa/authenticators/totp', $sessionHeaders, [
+            'otp' => $totp->now(),
+        ]);
+        $this->assertEquals(200, $verification['headers']['status-code']);
+
+        $enable = $this->client->call(Client::METHOD_PATCH, '/users/' . $userId . '/mfa', $headers, [
+            'mfa' => true,
+        ]);
+        $this->assertEquals(200, $enable['headers']['status-code']);
+        $this->assertTrue($enable['body']['mfa']);
+
+        /**
+         * Test for FAILURE: deleting the last verified factor would leave MFA on with nothing to enforce
+         */
+        $delete = $this->client->call(Client::METHOD_DELETE, '/users/' . $userId . '/mfa/authenticators/totp', $headers);
+        $this->assertEquals(400, $delete['headers']['status-code']);
+        $this->assertEquals('user_authenticator_last_factor', $delete['body']['type']);
+
+        $factors = $this->client->call(Client::METHOD_GET, '/users/' . $userId . '/mfa/factors', $headers);
+        $this->assertEquals(200, $factors['headers']['status-code']);
+        $this->assertTrue($factors['body']['totp']);
+
+        /**
+         * Test for SUCCESS: once MFA is off, the last factor can go
+         */
+        $disable = $this->client->call(Client::METHOD_PATCH, '/users/' . $userId . '/mfa', $headers, [
+            'mfa' => false,
+        ]);
+        $this->assertEquals(200, $disable['headers']['status-code']);
+        $this->assertFalse($disable['body']['mfa']);
+
+        $delete = $this->client->call(Client::METHOD_DELETE, '/users/' . $userId . '/mfa/authenticators/totp', $headers);
+        $this->assertEquals(204, $delete['headers']['status-code']);
+    }
 
     /**
      * Tests all optional parameters of createUser (email, phone, anonymous..)

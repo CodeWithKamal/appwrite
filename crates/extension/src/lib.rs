@@ -11,15 +11,17 @@
 //! (`Utopia\Compression\*`) and `utopia-php/balancer` (`Utopia\Balancer\*`) are registered by default
 //! (`if stable("<package>")`): they have no PHP implementation. So are `Utopia\Database\Id`,
 //! `Role`, `Permission` and `DateTime`: utopia-php/database still ships them in `vendor/`, where
-//! Composer loads them only when `utopia.libraries` leaves `database` out.
+//! Composer loads them only when `utopia.libraries` leaves `database` out. And so is
+//! `Utopia\Http\Router`: packages/http keeps its PHP `Router` for the `utopia-php/http` mirror's
+//! users without the extension, which Composer loads only when `utopia.libraries` leaves
+//! `http-router` out.
 //!
 //! A library that still has one registers its classes only when `_APP_EXTENSION_LIBRARIES` names
 //! its package (`if enabled("<package>")` in [`startup`] or [`get_module`]), so it can be canaried
 //! and switched back to PHP with a restart, not a deploy: `database-validators`
 //! (`Utopia\Database\Validator\Key`, `Label` and `UID`; apart from `database`, whose classes are
 //! the default, so either goes back to PHP alone), `emails-validators` (`Utopia\Emails\Validator\*`;
-//! apart from `emails`, likewise), `system` (`Utopia\System\System`) and `http-router`
-//! (`Utopia\Http\Router`).
+//! apart from `emails`, likewise) and `system` (`Utopia\System\System`).
 //!
 //! The `utopia.libraries` php.ini setting, when set, replaces both: only the libraries it names
 //! register (see [`libraries`]).
@@ -156,8 +158,8 @@ pub fn get_module(module: ModuleBuilder) -> ModuleBuilder {
 }
 
 /// Registers the classes built by hand rather than with `#[php_class]`: `Locale`, `UserAgent`, the
-/// validators, the password hashes, the detector, compression, balancer, the four database classes
-/// and, when switched on, database's key validators, the email validators, `System` and `Router`.
+/// validators, the password hashes, the detector, compression, balancer, the four database classes,
+/// `Router` and, when switched on, database's key validators, the email validators and `System`.
 /// Runs in MINIT, before the `#[php_class]` classes are registered. Also registers
 /// `utopia.libraries`.
 fn startup(_kind: i32, module: i32) -> i32 {
@@ -206,7 +208,7 @@ fn startup(_kind: i32, module: i32) -> i32 {
         if enabled("system") {
             system::register()?;
         }
-        if enabled("http-router") {
+        if stable("http-router") {
             http_router::register()?;
         }
         Ok(())

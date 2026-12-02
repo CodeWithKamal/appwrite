@@ -36,8 +36,6 @@ for library in $libraries; do
         database-validators) suite=$(printf 'vendor/utopia-php/database/tests/unit/Validator/%sTest.php ' Key Label UID Roles Permissions) ;;
         emails-validators) suite=packages/emails/tests/Validator ;;
         system) suite=packages/system/tests/SystemTest.php ;;
-        # Router's own tests, and Route's and Http's, which register and match routes through it.
-        http-router) suite=$(printf 'packages/http/tests/%sTest.php ' Router Route Http) ;;
         *) suite="packages/$library/tests" ;;
     esac
     # shellcheck disable=SC2086
@@ -140,11 +138,10 @@ _APP_EXTENSION_LIBRARIES= php -d utopia.libraries=system "$gate" +'Utopia\System
 _APP_EXTENSION_LIBRARIES=system php "$gate" +'Utopia\System\System' +'Utopia\DSN\DSN' > /dev/null
 _APP_EXTENSION_LIBRARIES=system php -d utopia.libraries=dsn "$gate" +'Utopia\DSN\DSN' -'Utopia\System\System' > /dev/null
 _APP_EXTENSION_LIBRARIES= php "$gate" -'Utopia\System\System' > /dev/null
-# http-router is off unless named, and brings nothing.
+# http-router is the default, brings nothing, and utopia.libraries without it leaves Router.php.
 _APP_EXTENSION_LIBRARIES= php -d utopia.libraries=http-router "$gate" +'Utopia\Http\Router' -'Utopia\Validator\Validator' -'Utopia\System\System' > /dev/null
-_APP_EXTENSION_LIBRARIES=http-router php "$gate" +'Utopia\Http\Router' +'Utopia\DSN\DSN' > /dev/null
+_APP_EXTENSION_LIBRARIES= php "$gate" +'Utopia\Http\Router' +'Utopia\DSN\DSN' > /dev/null
 _APP_EXTENSION_LIBRARIES=http-router php -d utopia.libraries=dsn "$gate" +'Utopia\DSN\DSN' -'Utopia\Http\Router' > /dev/null
-_APP_EXTENSION_LIBRARIES= php "$gate" -'Utopia\Http\Router' > /dev/null
 _APP_EXTENSION_LIBRARIES= php -d utopia.libraries=query "$gate" \
     +'Utopia\Query\NativeQuery' +'Utopia\Query\Builder\MySQL' -'Utopia\Validator\Validator' > /dev/null
 # An unknown name: a startup warning naming it, and the rest of the list still applies.
@@ -171,6 +168,18 @@ _APP_EXTENSION_LIBRARIES=$all php "$tests/database.php" > "$output/database.all.
 diff "$output/database.php.jsonl" "$output/database.rust.jsonl"
 diff "$output/database.php.jsonl" "$output/database.all.jsonl"
 [ -s "$output/database.rust.jsonl" ] || { echo "database corpus printed nothing" >&2; exit 1; }
+# Router likewise, but its PHP is packages/http's own, kept for the utopia-php/http mirror: Router's,
+# Route's and Http's tests (they register and match routes through it) on the extension, and the
+# corpus against Router.php, which utopia.libraries without http-router brings back.
+echo "== http-router (against PHP)" >&2
+# shellcheck disable=SC2046
+vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php $(printf 'packages/http/tests/%sTest.php ' Router Route Http)
+php -d utopia.libraries="$(echo "$every" | sed 's/,http-router//')" "$tests/http-router.php" > "$output/http-router.php.jsonl"
+php "$tests/http-router.php" > "$output/http-router.rust.jsonl"
+_APP_EXTENSION_LIBRARIES=$all php "$tests/http-router.php" > "$output/http-router.all.jsonl"
+diff "$output/http-router.php.jsonl" "$output/http-router.rust.jsonl"
+diff "$output/http-router.php.jsonl" "$output/http-router.all.jsonl"
+[ -s "$output/http-router.rust.jsonl" ] || { echo "http-router corpus printed nothing" >&2; exit 1; }
 # packages/query/tests/E2E needs MySQL, PostgreSQL, ClickHouse and MongoDB servers.
 echo "== query (no PHP)" >&2
 vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php --exclude-filter '\\E2E\\' packages/query/tests

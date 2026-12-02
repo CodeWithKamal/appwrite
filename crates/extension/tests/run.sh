@@ -30,12 +30,10 @@ for library in $libraries; do
     [ -f "$tests/$library.php" ] || { echo "missing parity corpus $tests/$library.php" >&2; exit 1; }
     # database-validators has no package here: utopia-php/database's tests of the classes (and of
     # Roles and Permissions, which build them) run from vendor/. emails-validators' classes are
-    # packages/emails' validators. System's CgroupMemoryTest replaces php_uname() and
-    # file_get_contents() with functions of the class's namespace, which only PHP code calls.
+    # packages/emails' validators.
     case $library in
         database-validators) suite=$(printf 'vendor/utopia-php/database/tests/unit/Validator/%sTest.php ' Key Label UID Roles Permissions) ;;
         emails-validators) suite=packages/emails/tests/Validator ;;
-        system) suite=packages/system/tests/SystemTest.php ;;
         # Router's own tests, and Route's and Http's, which register and match routes through it.
         http-router) suite=$(printf 'packages/http/tests/%sTest.php ' Router Route Http) ;;
         *) suite="packages/$library/tests" ;;
@@ -135,11 +133,9 @@ _APP_EXTENSION_LIBRARIES=emails-validators php -d utopia.libraries=emails "$gate
     +'Utopia\Emails\Email' -'Utopia\Emails\Validator\Email' -'Utopia\Emails\Validator\EmailLocal' > /dev/null
 _APP_EXTENSION_LIBRARIES= php "$gate" -'Utopia\Emails\Validator\Email' -'Utopia\Emails\Validator\EmailCorporate' \
     -'Utopia\Emails\Validator\EmailDomain' -'Utopia\Emails\Validator\EmailLocal' -'Utopia\Emails\Validator\EmailNotDisposable' > /dev/null
-# system is off unless named, and brings nothing.
+# system brings nothing, and utopia.libraries can leave it out.
 _APP_EXTENSION_LIBRARIES= php -d utopia.libraries=system "$gate" +'Utopia\System\System' -'Utopia\Validator\Validator' -'Utopia\DSN\DSN' > /dev/null
-_APP_EXTENSION_LIBRARIES=system php "$gate" +'Utopia\System\System' +'Utopia\DSN\DSN' > /dev/null
-_APP_EXTENSION_LIBRARIES=system php -d utopia.libraries=dsn "$gate" +'Utopia\DSN\DSN' -'Utopia\System\System' > /dev/null
-_APP_EXTENSION_LIBRARIES= php "$gate" -'Utopia\System\System' > /dev/null
+_APP_EXTENSION_LIBRARIES= php -d utopia.libraries=dsn "$gate" +'Utopia\DSN\DSN' -'Utopia\System\System' > /dev/null
 # http-router is off unless named, and brings nothing.
 _APP_EXTENSION_LIBRARIES= php -d utopia.libraries=http-router "$gate" +'Utopia\Http\Router' -'Utopia\Validator\Validator' -'Utopia\System\System' > /dev/null
 _APP_EXTENSION_LIBRARIES=http-router php "$gate" +'Utopia\Http\Router' +'Utopia\DSN\DSN' > /dev/null
@@ -154,7 +150,7 @@ echo "$warnings" | grep -q 'utopia.libraries: unknown library "bogus" ignored' |
 echo "$warnings" | grep -q '^ok$'
 
 # Classes with no PHP implementation left: their packages' own tests, on the extension.
-for package in user-agent domains emails validators auth detector compression balancer; do
+for package in user-agent domains emails validators auth detector compression balancer system; do
     echo "== $package (no PHP)" >&2
     vendor/bin/phpunit --no-configuration --bootstrap vendor/autoload.php "packages/$package/tests"
 done
@@ -190,6 +186,14 @@ php "$tests/balancer.php" > "$output/balancer.jsonl"
 diff "$tests/balancer.expected.jsonl" "$output/balancer.jsonl"
 php -d opcache.enable_cli=1 "$tests/balancer.php" > "$output/balancer.opcache.jsonl"
 diff "$tests/balancer.expected.jsonl" "$output/balancer.opcache.jsonl"
+
+# System likewise: its corpus (reflection, every method, getEnv over every kind of name, default and
+# argument, Swoole's coroutines) against the output pinned from the PHP class.
+echo "== system (pinned PHP output)" >&2
+php "$tests/system.php" > "$output/system.jsonl"
+diff "$tests/system.expected.jsonl" "$output/system.jsonl"
+php -d opcache.enable_cli=1 "$tests/system.php" > "$output/system.opcache.jsonl"
+diff "$tests/system.expected.jsonl" "$output/system.opcache.jsonl"
 
 # Locale has no package to test, so its corpus is checked against the output pinned from the PHP
 # class it replaced (utopia-php/locale).

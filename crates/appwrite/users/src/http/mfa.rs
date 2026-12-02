@@ -123,6 +123,10 @@ pub async fn delete_authenticator(ctx: &mut Context) -> Result<Response> {
     let Some(authenticator) = user.authenticators.iter().find(|a| a.kind.as_deref() == Some("totp")).cloned() else {
         return Err(Error::new(ErrorType::UserAuthenticatorNotFound));
     };
+    // MFA has to be disabled first, so the account never reports more protection than it enforces.
+    if user.is_last_factor(&authenticator) {
+        return Err(Error::new(ErrorType::UserAuthenticatorLastFactor));
+    }
     let db = ctx.db()?;
     db.delete_document("authenticators", &authenticator.id).await?;
     db.purge_cached_document("users", &user.id).await?;

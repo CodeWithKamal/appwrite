@@ -23,6 +23,8 @@ pub async fn update(ctx: &mut Context) -> Result<Response> {
     let mut updates = Document::default();
     updates.put("mfa", DbValue::Bool(mfa));
     let user = base::update_user(ctx, &user.id, updates, &[base::TARGETS]).await?;
+    // A session left short of factors no longer authorizes its MQTT connections.
+    ctx.mqtt_revoke(&user.id).await;
     ctx.event_param("userId", user.id.clone());
     Ok(ctx.ok(&UserModel { user: &user, render: ctx.render() }))
 }

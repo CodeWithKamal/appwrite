@@ -2638,6 +2638,29 @@ trait UsersBase
         $this->assertEquals($data['$id'], $response['body']['$id']);
     }
 
+    public function testGetUserTargetOfUserWithoutTargets(): void
+    {
+        $headers = array_merge([
+            'content-type' => 'application/json',
+            'x-appwrite-project' => $this->getProject()['$id'],
+        ], $this->getHeaders());
+
+        // No email and no phone, so the user has no targets
+        $user = $this->client->call(Client::METHOD_POST, '/users', $headers, [
+            'userId' => Id::unique(),
+        ]);
+        $this->assertEquals(201, $user['headers']['status-code']);
+        $this->assertEmpty($user['body']['targets']);
+        $userId = $user['body']['$id'];
+
+        /**
+         * Test for FAILURE: the user's own ID is not a target ID
+         */
+        $response = $this->client->call(Client::METHOD_GET, '/users/' . $userId . '/targets/' . $userId, $headers);
+        $this->assertEquals(404, $response['headers']['status-code']);
+        $this->assertEquals('user_target_not_found', $response['body']['type']);
+    }
+
     public function testDeleteUserTarget(): void
     {
         $data = $this->setupUserTarget();
